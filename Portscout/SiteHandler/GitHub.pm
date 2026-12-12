@@ -36,6 +36,8 @@ push @Portscout::SiteHandler::sitehandlers, __PACKAGE__;
 
 our %settings;
 
+my $asset_site = qr{^https?://github\.com/([\w.-]+/[\w.-]+)/releases/download/([^/?#]+)/};
+
 
 #------------------------------------------------------------------------------
 # Func: new()
@@ -73,15 +75,14 @@ sub CanHandle
 
 	my ($url) = @_;
 
+	return 1 if $url =~ $asset_site;
 	return ($url =~ /^https?:\/\/([^\/.]+\.)?github\.com\/(.*?)\/tar.gz/);
 }
 
 
 #------------------------------------------------------------------------------
 # Func: GetFiles()
-# Desc: Extract a list of files from the given URL. In the case of GitHub,
-#       we are actually pulling the files from the project's Atom feed and
-#       extract the release url, containing the tag it was based on.
+# Desc: Look up uploaded release assets or source archives via the API.
 #
 # Args: $url     - URL we would normally fetch from.
 #       \%port   - Port hash fetched from database.
@@ -96,10 +97,12 @@ sub GetFiles
 
 	my ($url, $port, $files) = @_;
 	my $files_count_before = scalar @$files;
-	my $projname;
+	my ($projname, $asset_tag);
 
 	# Extract project name from URL
-	if ($url =~ /https?:\/\/codeload\.github\.com\/(.+?)\/tar.gz\//) {
+	if ($url =~ $asset_site) {
+		($projname, $asset_tag) = ($1, $2);
+	} elsif ($url =~ /https?:\/\/codeload\.github\.com\/(.+?)\/tar.gz\//) {
 		$projname = $1;
 	} elsif ($url =~ /https:\/\/github\.com\/(.+?)\/archive\//) {
 		$projname = $1;
@@ -114,14 +117,23 @@ sub GetFiles
 	my $releases = _call_github_api('/repos/' . $projname . '/releases')
 	  or return 0;
 	foreach my $release (@$releases) {
-		if (!$release->{prerelease} && !$release->{draft}) {
-			my $release_url = $release->{tarball_url};
-			push(@$files, $release_url);
+		next if $release->{draft};
+		if (defined $asset_tag) {
+			# A port may explicitly track a rolling prerelease (e.g. nightly).
+			next if $release->{prerelease} && ($release->{tag_name} || '') ne $asset_tag;
+			next unless ref $release->{assets} eq 'ARRAY';
+			foreach my $asset (@{$release->{assets}}) {
+				next unless ref $asset eq 'HASH';
+				my $url = $asset->{browser_download_url} || next;
+				push @$files, $url if $url =~ $asset_site;
+			}
+		} elsif (!$release->{prerelease} && $release->{tarball_url}) {
+			push @$files, $release->{tarball_url};
 		}
 	}
 
-	# In case there aren't any releases, try tags tags instead
-	if (scalar @$files == $files_count_before) {
+	# Tags can supply source archives, but never uploaded release assets.
+	if (!defined $asset_tag && scalar @$files == $files_count_before) {
 		my $tags = _call_github_api('/repos/' . $projname . '/tags')
 		  or return 0;
 		foreach my $tag (@$tags) {
@@ -166,7 +178,10 @@ sub _call_github_api {
 		_debug('GET failed: ' . $response->status_line);
 		return;
 	}
-	return decode_json($response->decoded_content);
+	my $items = eval { decode_json($response->content) };
+	return unless ref $items eq 'ARRAY';
+	return if grep { ref $_ ne 'HASH' } @$items;
+	return $items;
 }
 
 
