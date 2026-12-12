@@ -32,6 +32,7 @@ use XML::XPath;
 use XML::XPath::XMLParser;
 
 use Portscout::SiteHandler::GitHub;
+use Portscout::SiteHandler::GoProxy;
 use Portscout::SiteHandler::PyPI;
 use Portscout::SiteHandler::SourceForge;
 
