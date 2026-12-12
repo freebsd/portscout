@@ -459,8 +459,9 @@ sub VersionCheck
 		$old_found = 0;
 		$new_found = 0;
 
-		$site = (grep /:\/\/\Q$sitedata->{host}\E\//, (split ' ', $port->{mastersites}))[0]
-			or next;
+		# The site table stores the hostname without the optional port.
+		$site = (grep m{://\Q$sitedata->{host}\E(?::\d+)?/},
+		         split ' ', $port->{mastersites})[0] or next;
 
 		$site = URI->new($site)->canonical;
 

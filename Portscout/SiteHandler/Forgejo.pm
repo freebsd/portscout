@@ -18,14 +18,31 @@ sub new
 	return bless { name => 'Forgejo' }, shift;
 }
 
-my $site_url = qr{^https://codeberg\.org/([\w.-]+)/([\w.-]+)/
+# FJ_SITE can include a port and a path prefix before owner/repository.
+my $site_url = qr{^(https?://[\w.-]+(?::\d+)?(?:/[\w.-]+)*)/
+	([\w.-]+)/(?!-/)([\w.-]+)/
 	(?:(releases/download)/[^/?\#]+/|
 	   archive/(?:([\w.+-]+)\.(tar\.gz|zip)(?:\?[^#]*)?)?)$}x;
+
+my %instances = ('https://codeberg.org' => 1);
 
 sub CanHandle
 {
 	my ($self, $url) = @_;
-	return scalar($url =~ $site_url);
+	my ($instance) = $url =~ $site_url or return 0;
+	return 0 if $instance =~ m{^https?://(?:[\w.-]+\.)?(?:github|gitlab)\.com(?:[:/]|$)}i;
+	return 1 if $instances{$instance};
+
+	# Other sites use the same download paths.  Only claim them after
+	# checking the Forgejo-specific version endpoint on this instance.
+	my $ua = LWP::UserAgent->new(agent => USER_AGENT, max_redirect => 0,
+	                             timeout => $settings{http_timeout});
+	my $response = $ua->get("$instance/api/forgejo/v1/version");
+	return 0 unless $response->is_success;
+	my $info = eval { decode_json($response->content) };
+	return 0 unless ref $info eq 'HASH' && ($info->{version} || '') =~ /^\d+\.\d+\.\d+/;
+	$instances{$instance} = 1;
+	return 1;
 }
 
 # Portscout checks one URL per host.  USE_FORGEJO can list dependency
@@ -34,12 +51,13 @@ sub _project
 {
 	my ($site, $port) = @_;
 	my $dist = $port->{distname} || '';
-	return ($site =~ $site_url) unless $dist =~ /_FJ\d+$/;
+	my @site = $site =~ $site_url or return;
+	return @site unless $dist =~ /_FJ\d+$/;
 
 	foreach my $url (split ' ', ($port->{mastersites} || $site)) {
 		my @parts = $url =~ $site_url or next;
-		my ($owner, $repo, $assets, $tag) = @parts;
-		next unless defined $tag;
+		my ($instance, $owner, $repo, $assets, $tag) = @parts;
+		next unless $instance eq $site[0] && defined $tag;
 		return @parts if $dist =~ /^\Q$owner-$repo-$tag\E_FJ\d+$/;
 	}
 	return;
@@ -48,10 +66,10 @@ sub _project
 sub GetFiles
 {
 	my ($self, $site, $port, $files) = @_;
-	my ($owner, $repo, $assets, $tag, $suffix) = _project($site, $port)
-		or return 0;
+	my ($instance, $owner, $repo, $assets, $tag, $suffix) =
+		_project($site, $port) or return 0;
 	my $project = "$owner/$repo";
-	my $base = "https://codeberg.org/$project";
+	my $base = qr{\Q$instance\E/(?i:\Q$project\E)};
 
 	# The ?dummy=/ suffix lets ports rename an archive when fetching it.
 	# Match the remote filename so the update links to the actual tag.
@@ -63,7 +81,7 @@ sub GetFiles
 	my $ua = LWP::UserAgent->new(agent => USER_AGENT,
 	                             timeout => $settings{http_timeout});
 	my $endpoint = $assets ? 'releases' : 'tags';
-	my $response = $ua->get("https://codeberg.org/api/v1/repos/$project/$endpoint");
+	my $response = $ua->get("$instance/api/v1/repos/$project/$endpoint");
 	return 0 unless $response->is_success;
 	my $items = eval { decode_json($response->content) };
 	return 0 unless ref $items eq 'ARRAY';
@@ -77,13 +95,13 @@ sub GetFiles
 				next unless ref $asset eq 'HASH';
 				my $url = $asset->{browser_download_url} || next;
 				push @$files, $url
-					if $url =~ m{^\Q$base\E/releases/download/[^/?#]+/[^/?#]+$}i;
+					if $url =~ m{^$base/releases/download/[^/?#]+/[^/?#]+$};
 			}
 		} else {
 			foreach my $field (qw(tarball_url zipball_url)) {
 				my $url = $item->{$field} || next;
 				push @$files, $url
-					if $url =~ m{^\Q$base\E/archive/[^/?#]+$}i;
+					if $url =~ m{^$base/archive/[^/?#]+$};
 			}
 		}
 	}
