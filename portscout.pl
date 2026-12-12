@@ -452,6 +452,10 @@ sub VersionCheck
 	{
 		my (@files, @dates, $site, $path_ver, $new_found, $old_found);
 
+		# A handler may need to match the remote archive name instead of
+		# the local DISTFILES entry.  Keep that change local to this site.
+		local $port->{distfiles} = $port->{distfiles};
+
 		$old_found = 0;
 		$new_found = 0;
 
