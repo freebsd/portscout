@@ -73,7 +73,7 @@ sub CanHandle
 
 	my ($url) = @_;
 
-	return ($url =~ /https?:\/\/pypi\.python\.org\//);
+	return scalar($url =~ m{^https?://(?:pypi\.python\.org/|(?:pypi\.org|files\.pythonhosted\.org)/packages/)});
 }
 
 
@@ -94,33 +94,42 @@ sub GetFiles
 
 	my ($url, $port, $files) = @_;
 
-	my ($pypi, $package, $resp, $query, $ua);
-	$pypi = 'https://pypi.python.org/pypi/';
-
-	# Strip all the digits at the end to keep the stem of the module.
-	if ($port->{distname} =~ /(.*?)-(\d+)/) {
-	    $package = $1;
+	# Use the project in the source URL when available.  For hashed
+	# download directories and older sites, strip the exact version.
+	my ($package) = $url =~ m{/packages/source/[^/]+/([\w.-]+)/};
+	unless (defined $package) {
+		my $version = $port->{ver};
+		return 0 unless defined $version && defined $port->{distname};
+		($package) = $port->{distname} =~ /^([\w.-]+)-\Q$version\E$/;
+		return 0 unless defined $package;
 	}
 
-	$query = $pypi . $package . '/json';
-
+	# The Simple API uses normalized project names (PEP 503).
+	$package = lc $package;
+	$package =~ s/[-_.]+/-/g;
+	return 0 unless $package =~ /^[a-z0-9][a-z0-9-]*$/;
+	my $query = "https://pypi.org/simple/$package/";
+	my $ua = LWP::UserAgent->new(agent => USER_AGENT,
+	                             timeout => $settings{http_timeout});
 	_debug("GET $query");
-	$ua = LWP::UserAgent->new;
-	$ua->agent(USER_AGENT);
-	$resp = $ua->request(HTTP::Request->new(GET => $query));
-	if ($resp->is_success) {
-	    _debug("GET success: " . $resp->code);
-	    my ($json, $urls);
+	my $resp = $ua->get($query, Accept => 'application/vnd.pypi.simple.v1+json');
+	unless ($resp->is_success) {
+		_debug("GET failed: " . $resp->code);
+		return 0;
+	}
 
-	    $json = decode_json($resp->decoded_content);
-	    $urls = $json->{urls};
-	    foreach my $url (@$urls) {
-		_debug("PyPi File: " . $url->{filename});
-		push(@$files, $url->{filename});
-	    }
-	} else {
-	    _debug("GET failed: " . $resp->code);
-	    return 0;
+	my $index = eval { decode_json($resp->content) };
+	return 0 unless ref $index eq 'HASH' && ref $index->{files} eq 'ARRAY';
+	foreach my $file (@{$index->{files}}) {
+		next unless ref $file eq 'HASH';
+		# A yanked file may carry a reason string, even an empty one.
+		my $yanked = $file->{yanked};
+		next if defined $yanked && (!ref $yanked || $yanked);
+		my $name = $file->{filename} || next;
+		next unless $name =~ m{^[^/?#]+\.(?:tar\.(?:gz|bz2|xz)|zip)$};
+		my $download = $file->{url} || next;
+		next unless $download =~ m{^https://files\.pythonhosted\.org/packages/[^?#]*/\Q$name\E$};
+		push @$files, $download;
 	}
 
 	return 1;
