@@ -16,7 +16,7 @@ push @Portscout::SiteHandler::sitehandlers, __PACKAGE__;
 
 # Portscout checks one URL per host.  Go ports may list the raw go.mod
 # before the archive for the same project.
-my $project_url = qr{^https://gitlab\.com/([\w.-]+(?:/[\w.-]+)+)/-/(?:archive|raw)/[^/?#]+/};
+my $project_url = qr{^(https://[\w.-]+(?::\d+)?)/+([\w.-]+(?:/[\w.-]+)+)/-/(?:archive|raw)/[^/?#]+/};
 
 sub new
 {
@@ -44,11 +44,11 @@ sub _get_list
 sub GetFiles
 {
 	my ($self, $url, $port, $files) = @_;
-	my ($project) = $url =~ $project_url or return 0;
+	my ($origin, $project) = $url =~ $project_url or return 0;
 
 	my $ua = LWP::UserAgent->new(agent => USER_AGENT,
 	                             timeout => $settings{http_timeout});
-	my $api = 'https://gitlab.com/api/v4/projects/' . uri_escape($project);
+	my $api = "$origin/api/v4/projects/" . uri_escape($project);
 	my $releases = _get_list($ua, "$api/releases") or return 0;
 
 	# For projects without releases, use the tagged archive naming scheme
@@ -75,7 +75,7 @@ sub GetFiles
 			next unless ref $source eq 'HASH';
 			my $archive = $source->{url} || next;
 			push @$files, $1
-				if $archive =~ m{^https://gitlab\.com(/\Q$project\E/-/archive/[^?#]+)};
+				if $archive =~ m{^\Q$origin\E(/\Q$project\E/-/archive/[^?#]+)};
 		}
 	}
 	return 1;
