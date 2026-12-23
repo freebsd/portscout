@@ -2,7 +2,7 @@
 
 use Test;
 
-BEGIN { plan tests => 18; }
+BEGIN { plan tests => 23; }
 
 use strict;
 use warnings;
@@ -37,3 +37,9 @@ ok(vercompare('2.0-beta3.1.7', '2.0-beta3.1.4'), 1); #
 ok(vercompare('8.9-beta2.3.3', '8.9b2.3.4'), 0);     #
 
 ok(vercompare('2.dog', '2.cat'), 1);                 # Strings should compare too
+
+ok(!!isbeta('1.2-nightly'), 1);
+ok(!!isbeta('1.2.Nightly20261223.tar.gz'), 1);
+ok(!!isbeta('1.2_nightly-20261223'), 1);
+ok(!!isbeta('1.2-nightlytools'), '');
+ok(vercompare('1.2', '1.2-nightly'), 1);

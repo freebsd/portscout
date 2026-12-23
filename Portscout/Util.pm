@@ -96,7 +96,7 @@ $month_regex = 'Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec';
 $date_regex  = '(?<!\d)\d{4}([\-\.]?)(?:\d{2}|'.$month_regex.')\1\d{2}(?!\d)';
 
 %beta_types = (
-	snapshot   => { re => 'svn|cvs|snap(?:shot)?', rank => 1 },
+	snapshot   => { re => 'svn|cvs|snap(?:shot)?|nightly(?=$|[^a-z])', rank => 1 },
 	unstable   => { re => 'unstable|dev|test',     rank => 2 },
 	alpha      => { re => 'alpha|a(?=\d+|$)',      rank => 3 },
 	beta       => { re => 'beta|b(?=\d+|$)',       rank => 4 },
