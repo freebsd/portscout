@@ -33,7 +33,8 @@ limit:  Tell portscout to reject any new versions unless they match this
         (new versions must end in a, c, or d.) - note the $$ in place
         of $.
 
-skipb:  Skip versions that look like beta or RC. This is on (1) by
+skipb:  Skip versions that look like prereleases, including nightly
+        builds, betas, and release candidates. This is on (1) by
         default. Set to 0 to disable. If the port's version already
         looks like a beta release, portscout will accept betas
         irrespective of the state of this variable.
