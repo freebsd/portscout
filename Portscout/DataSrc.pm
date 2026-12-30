@@ -42,6 +42,8 @@ sub Build   { 1; }
 sub Rebuild { 1; }
 sub Count   { -1; }
 
+sub port_exists { 1; }
+
 sub bad_versions { []; }
 
 

@@ -1536,7 +1536,7 @@ sub MailMaintainers
 
 	while (my ($addr) = $sths{maildata_select}->fetchrow_array) {
 		my $msg;
-		my $ports = 0;
+		my @ports;
 		$sths{portdata_findnewnew}->execute($addr);
 
 		my $template = lc $addr eq 'ports@freebsd.org'
@@ -1546,16 +1546,17 @@ sub MailMaintainers
 		$template->applyglobal({maintainer => lc $addr});
 
 		while (my $port = $sths{portdata_findnewnew}->fetchrow_hashref) {
+			next unless $datasrc->port_exists($port->{cat}, $port->{name});
 			$port->{cat_portname} = "$port->{cat}/$port->{name}";
 			$template->pushrow($port);
-			$ports++;
+			push @ports, [$port->{newver}, $port->{name}, $port->{cat}];
 		}
 
-		if ($ports == 0) {
+		if (!@ports) {
 			next;
 		}
 
-		info($addr, "$ports new port(s) out of date");
+		info($addr, scalar(@ports) . " new port(s) out of date");
 
 		$msg = MIME::Lite->new(
 			From     => $settings{mail_from} =~ /@/
@@ -1572,14 +1573,10 @@ sub MailMaintainers
 
 		$msg->send;
 
-		# Second pass to mark port newvers as mailed
-
+		# Mark only the versions included in this reminder.
 		if (!$settings{precious_data}) {
-			$sths{portdata_findnewnew}->finish;
-			$sths{portdata_findnewnew}->execute($addr);
-
-			while (my $port = $sths{portdata_findnewnew}->fetchrow_hashref) {
-				$sths{portdata_setmailed}->execute($port->{newver}, $port->{name}, $port->{cat});
+			foreach my $port (@ports) {
+				$sths{portdata_setmailed}->execute(@$port);
 			}
 		}
 	}

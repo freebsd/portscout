@@ -110,6 +110,18 @@ sub Init
 }
 
 
+# A port can disappear between the last database build and a reminder.
+# Mail-only hosts may not have a local ports tree.
+sub port_exists
+{
+	my ($self, $cat, $name) = @_;
+	my $root = $settings{ports_dir};
+
+	return 1 unless ($root && -f "$root/Makefile");
+	return -f "$root/$cat/$name/Makefile";
+}
+
+
 #------------------------------------------------------------------------------
 # Func: Build()
 # Desc: Perform a full database build.
