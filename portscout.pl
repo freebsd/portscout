@@ -1399,7 +1399,7 @@ sub GenerateHTML
 
 		$sths{portdata_selectmaintainer}->execute($addr);
 		while (my $row = $sths{portdata_selectmaintainer}->fetchrow_hashref) {
-			$row->{method} = '';
+			$row->{method} = '' unless defined $row->{method};
 			if ($row->{ignore}) {
 				$row->{method} = 'X';
 				$row->{newver} = '';
@@ -1463,7 +1463,7 @@ sub GenerateHTML
 
 	$sths{portdata_selectall}->execute();
 	while (my $row = $sths{portdata_selectall}->fetchrow_hashref) {
-		$row->{method} = '';
+		$row->{method} = '' unless defined $row->{method};
 		if ($row->{ignore}) {
 			$row->{method} = 'X';
 			$row->{newver} = '';
