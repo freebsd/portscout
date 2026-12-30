@@ -2,7 +2,7 @@
 
 use Test;
 
-BEGIN { plan tests => 18; }
+BEGIN { plan tests => 29; }
 
 use strict;
 use warnings;
@@ -37,3 +37,15 @@ ok(vercompare('2.0-beta3.1.7', '2.0-beta3.1.4'), 1); #
 ok(vercompare('8.9-beta2.3.3', '8.9b2.3.4'), 0);     #
 
 ok(vercompare('2.dog', '2.cat'), 1);                 # Strings should compare too
+
+ok(vercompare('12.1a', '12.1'), 1);
+ok(vercompare('12.1', '12.1a'), 0);
+ok(vercompare('12.1b', '12.1a'), 1);
+ok(vercompare('12.1p', '12.1'), 1);
+ok(vercompare('12.1r', '12.1'), 1);
+ok(vercompare('12.1rc1', '12.1'), 0);
+ok(vercompare('12.1', '12.1rc1'), 1);
+ok(vercompare('12.1a1', '12.1'), 0);
+ok(vercompare('12.1-b', '12.1'), 0);
+ok(!isbeta('12.1a'));
+ok(isbeta('12.1b2'));
